@@ -1,2 +1,27 @@
-venv
+# Environments
+venv/
+.venv/
+env/
+.conda/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Tools
+.ruff_cache/
+.basedpyright/
+.mypy_cache/
+.pytest_cache/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Project
 *old*

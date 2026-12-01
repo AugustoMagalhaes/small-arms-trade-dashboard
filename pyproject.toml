@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "small-arms-trade-dashboard"
+version = "0.3.0"
+description = "Static dashboard on Brazil's legal firearms and ammunition foreign trade, cross-checking Comex Stat/MDIC exports against Receita Federal data. Built with Plotly."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["pandas==3.0.5", "openpyxl==3.1.5"]
+
+[project.optional-dependencies]
+dev = ["ruff==0.17.6", "basedpyright==1.40.2", "pandas-stubs==3.1.0.261029"]
+
+[tool.setuptools]
+py-modules = []
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+extend-exclude = ["venv", "docs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "C4", "RUF", "ANN", "PTH"]
+ignore = [
+    "E501",   # long lines: embedded HTML/JS in strings
+    "RUF001",
+    "RUF002",
+    "RUF003", # flag "×" and "–" in Portuguese text
+]
+
+[tool.basedpyright]
+typeCheckingMode = "recommended"
+reportAny = false
+reportExplicitAny = false
+reportImplicitStringConcatenation = false
+reportUnusedCallResult = false
+reportUnknownMemberType = false
