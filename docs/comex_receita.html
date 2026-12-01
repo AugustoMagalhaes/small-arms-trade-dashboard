@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Comex Stat x Receita Federal</title>
+<script src="https://cdn.plot.ly/plotly-2.32.0.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{background:#0D1117;color:#E6EDF3;font-family:'Inter','Segoe UI',Arial,sans-serif;line-height:1.5}
+header{background:#161B22;border-bottom:1px solid #30363D;padding:18px 24px}
+header h1{font-size:1.35rem;font-weight:700}
+header p{color:#8B949E;font-size:.82rem;margin-top:4px}
+main{max-width:1240px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:14px}
+.card{background:#161B22;border:1px solid #30363D;border-radius:12px;padding:16px}
+.card h2{font-size:.85rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px}
+.sub{color:#8B949E;font-size:.74rem;margin:2px 0 10px}
+.aviso{background:rgba(245,158,11,.08);border:1px solid #F59E0B;border-radius:12px;padding:12px 16px;font-size:.8rem}
+.aviso b{color:#F59E0B}.aviso ul{margin:6px 0 0 18px}.aviso li{margin-bottom:3px}
+.atencao{background:rgba(239,68,68,.10);border:2px solid #EF4444;border-left-width:8px;border-radius:12px;padding:14px 18px;font-size:.84rem}
+.atencao .badge{display:inline-block;background:#EF4444;color:#fff;font-weight:800;font-size:.72rem;letter-spacing:.8px;border-radius:6px;padding:3px 10px;margin-bottom:8px;animation:pulsa 1.8s ease-in-out infinite}
+@keyframes pulsa{0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,.55)}50%{box-shadow:0 0 0 7px rgba(239,68,68,0)}}
+.atencao h3{font-size:.98rem;margin-bottom:6px}
+.atencao ol,.atencao ul{margin:6px 0 8px 20px}.atencao li{margin-bottom:4px}
+.atencao .conc{margin-top:8px;padding-top:8px;border-top:1px dashed #EF4444;font-weight:600}
+.ctl{display:flex;gap:18px;flex-wrap:wrap;align-items:end;margin-bottom:10px}
+.ctl label{display:block;color:#8B949E;font-size:.72rem;text-transform:uppercase;letter-spacing:.5px;margin-bottom:5px}
+select{background:#1C2128;color:#E6EDF3;border:1px solid #30363D;border-radius:8px;padding:6px 10px;font-size:.82rem;font-family:inherit}
+table{width:100%;border-collapse:collapse;font-size:.78rem}
+th,td{text-align:left;padding:5px 8px;border-bottom:1px solid #30363D}
+th{color:#8B949E;font-weight:600;font-size:.7rem;text-transform:uppercase}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+td.obs{color:#8B949E;font-size:.72rem}
+tr.ruim td{color:#8B949E}
+.leg{display:flex;gap:16px;flex-wrap:wrap;font-size:.74rem;color:#8B949E;margin-top:6px}
+.leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+footer{text-align:center;padding:16px;color:#8B949E;font-size:.78rem;border-top:1px solid #30363D}
+</style></head><body>
+<header>
+  <h1>Comex Stat × Receita Federal — exportações do setor de armas</h1>
+  <p>Comex Stat (MDIC): capítulo 93 inteiro, US$ FOB, convertido em R$ pela PTAX média anual · Receita Federal (Estudos Setoriais): exportações por CNAE da empresa, R$ nominais · 2016–2025</p>
+</header>
+<main>
+  <div class="aviso"><b>Como ler esta comparação.</b> As duas fontes não medem exatamente a mesma coisa:
+    <ul id="avisos"></ul></div>
+  <div class="atencao" id="atencao" style="display:none"></div>
+
+  <div class="card">
+    <div class="ctl">
+      <div><label>Série da Receita Federal</label>
+        <select id="serie">
+          <option value="classe">Classe 2550 (2550-1/01 + 2550-1/02)</option>
+          <option value="sub">Só subclasse 2550-1/02 (armas e munições)</option>
+        </select></div>
+    </div>
+    <h2>Exportações por ano, em R$ bilhões</h2>
+    <div class="sub" id="sub-graf"></div>
+    <div id="g-bar" style="height:400px"></div>
+    <div class="leg"><span><i style="background:#3B82F6"></i>Comex Stat (R$)</span>
+      <span><i style="background:#22C55E"></i>Receita, ano confiável</span>
+      <span><i style="background:#6B7280"></i>Receita, subnotificada (antes de 2021)</span></div>
+  </div>
+
+  <div class="card">
+    <h2>Diferença entre as fontes</h2>
+    <div class="sub">(Receita ÷ Comex Stat em R$) − 1. Positivo = a Receita registra mais que o Comex Stat. Barras cinza = anos em que a Receita subnotifica.</div>
+    <div id="g-dif" style="height:300px"></div>
+  </div>
+
+  <div class="card">
+    <h2>Tabela</h2>
+    <div class="sub">Valores em milhões. 2016–2018: a Receita não publica a subclasse nesse período (células ocultas), então só o Comex Stat aparece.</div>
+    <div id="tabela"></div>
+  </div>
+
+  <div class="card">
+    <h2>Evolução em linha</h2>
+    <div class="sub" id="sub-linha"></div>
+    <div id="g-linha" style="height:380px"></div>
+    <div class="leg" id="leg-linha"></div>
+  </div>
+</main>
+<footer>Grupo de Pesquisa · Comex Stat (MDIC) · Receita Federal (Estudos Setoriais) · PTAX (Banco Central)</footer>
+<script>
+const D = {"linhas":[{"ano":2016,"usd":343449147.0,"ptax":3.4833,"brl":1196336413.75,"rfbClasse":null,"rfbSub":null,"confiavel":null,"incompleta":null},{"ano":2017,"usd":475960952.0,"ptax":3.1925,"brl":1519505339.26,"rfbClasse":null,"rfbSub":null,"confiavel":null,"incompleta":null},{"ano":2018,"usd":342795502.0,"ptax":3.6558,"brl":1253191796.21,"rfbClasse":null,"rfbSub":null,"confiavel":null,"incompleta":null},{"ano":2019,"usd":368260024.0,"ptax":3.9461,"brl":1453190880.71,"rfbClasse":60759809.22,"rfbSub":50753750.95,"confiavel":0,"incompleta":0},{"ano":2020,"usd":312954700.0,"ptax":5.1578,"brl":1614157751.66,"rfbClasse":85806650.63,"rfbSub":85806650.63,"confiavel":0,"incompleta":1},{"ano":2021,"usd":375646981.0,"ptax":5.3956,"brl":2026840850.68,"rfbClasse":2143363017.93,"rfbSub":2143363017.93,"confiavel":1,"incompleta":1},{"ano":2022,"usd":439665848.0,"ptax":5.1655,"brl":2271093937.84,"rfbClasse":2178979026.46,"rfbSub":2109867591.22,"confiavel":1,"incompleta":0},{"ano":2023,"usd":562982370.0,"ptax":4.9953,"brl":2812265832.86,"rfbClasse":2535920320.33,"rfbSub":2452758961.66,"confiavel":1,"incompleta":0},{"ano":2024,"usd":522962435.0,"ptax":5.392,"brl":2819813449.52,"rfbClasse":2662212465.3,"rfbSub":2591115128.0,"confiavel":1,"incompleta":0},{"ano":2025,"usd":455582218.0,"ptax":5.5855,"brl":2544654478.64,"rfbClasse":null,"rfbSub":null,"confiavel":null,"incompleta":null}],"anoFim":2025,"semExport":["93010000","93020000","93031000","93039000","93039010","93039090","93051000","93059010","93059100","93062110","93062120","93062130","93062190","93063000","93069000","93069010","93069020","93069090"],"parcial":[2026],"tem9304":true,"rsShare":0.828,"anoIniCx":1997,"anoFimCx":2025};
+const BG="#0D1117",BG2="#161B22",BG3="#1C2128",BORDA="#30363D",TEXTO="#E6EDF3",TEXTO2="#8B949E";
+const $ = id => document.getElementById(id);
+const CFG = {displayModeBar:false, responsive:true};
+const f1 = v => v.toLocaleString("pt-BR",{minimumFractionDigits:1,maximumFractionDigits:1});
+const f2 = v => v.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
+
+function layoutBase(){ return { paper_bgcolor:BG2, plot_bgcolor:BG2, font:{family:"Inter, Segoe UI, Arial",color:TEXTO,size:12},
+  margin:{t:10,b:40,l:60,r:15}, xaxis:{type:"category",gridcolor:BORDA,tickfont:{color:TEXTO2}},
+  yaxis:{gridcolor:BORDA,zerolinecolor:TEXTO2,tickfont:{color:TEXTO2}},
+  legend:{orientation:"h",y:1.12,x:0.5,xanchor:"center",font:{color:TEXTO,size:11}},
+  hoverlabel:{bgcolor:BG3,bordercolor:BORDA,font:{color:TEXTO}} }; }
+
+function serieRfb(L){ return $("serie").value==="classe" ? L.rfbClasse : L.rfbSub; }
+
+function avisos(){
+  const a=[];
+  a.push("<b>Universo diferente.</b> O Comex Stat classifica por produto (NCM) e inclui qualquer exportador, até pessoa física. A Receita classifica pela empresa (CNAE principal) e soma tudo o que essas empresas exportam, de qualquer produto.");
+  a.push("<b>Exportações da Receita antes de 2021 são subnotificadas</b> (a conversa do grupo com a Receita aponta uma mudança na forma de reportar). Só de 2021 em diante a comparação é confiável.");
+  a.push("<b>2020–2021:</b> a subclasse 2550-1/01 não foi publicada pela Receita (menos de 5 empresas), então a classe 2550 fica um pouco incompleta nesses anos.");
+  if(D.semExport.length){
+    const s=D.semExport.map(c=>c.slice(0,4)+"."+c.slice(4,6)).join(", ");
+    const ref=(D.semExport.includes("93020000")||D.semExport.includes("93010000"))?" Veja o quadro vermelho abaixo sobre revólveres, pistolas e armas de guerra.":"";
+    a.push("<b>NCMs consultados sem nenhuma exportação registrada no Comex Stat:</b> "+s+"."+ref);
+  }
+  a.push("<b>Câmbio:</b> a PTAX é a média anual das cotações de venda, aplicada ao total do ano. Com valores mensais o resultado seria um pouco mais preciso.");
+  if(D.tem9304) a.push("Esta aba inclui a posição 9304 (armas de ar comprimido e mola), que as demais abas excluem. O efeito é de 0,1% a 1% ao ano.");
+  if(D.parcial.length) a.push("O ano de "+D.parcial.join(", ")+" não entra: os dados do Comex Stat são parciais.");
+  $("avisos").innerHTML=a.map(x=>"<li>"+x+"</li>").join("");
+}
+
+function atencao(){
+  const faltam=["93010000","93020000"].filter(c=>D.semExport.includes(c));
+  if(!faltam.length) return;
+  const nomes=faltam.map(c=>c==="93010000"?"9301 (armas de guerra)":"9302 (revólveres e pistolas)").join(" e ");
+  const rs=D.rsShare!==null?` No Rio Grande do Sul, <b>${(D.rsShare*100).toFixed(0)}%</b> do valor exportado está no NCM 9303.30.00 ("outras espingardas e carabinas"), uma posição residual que pode abrigar produtos que não são exatamente isso.`:"";
+  $("atencao").style.display="";
+  $("atencao").innerHTML=
+   `<span class="badge">⚠ ATENÇÃO — A ESCLARECER</span>`+
+   `<h3>Os NCMs ${nomes} não aparecem no Comex Stat</h3>`+
+   `<p>Eles foram incluídos na consulta, mas <b>não retornaram nenhuma exportação</b> entre ${D.anoIniCx} e ${D.anoFimCx}. É estranho para um setor com fabricantes que exportam esse tipo de arma, e <b>ainda não sabemos o motivo</b>. Hipóteses em aberto:</p>`+
+   `<ol>`+
+   `<li><b>Classificação em outros NCMs:</b> as exportações de pistolas, revólveres ou armas de guerra podem estar registradas em outras posições, como as residuais 9303.30.00 e 9305.90.90 (partes e acessórios).${rs}</li>`+
+   `<li><b>Sigilo comercial:</b> o MDIC pode omitir NCMs com poucos exportadores.</li>`+
+   `<li><b>Falha na extração:</b> a consulta no Comex Stat pode não ter sido aplicada como esperado para esses NCMs.</li>`+
+   `<li><b>Produção fora do Brasil:</b> parte do que fabricantes vendem aos EUA pode ser produzida em fábrica americana, sem passar pela exportação brasileira (a confirmar).</li>`+
+   `</ol>`+
+   `<p><b>Para esclarecer:</b></p><ul>`+
+   `<li>Comparar a receita de exportação por produto e região nas demonstrações financeiras da Taurus com o valor do 9303.30.00 no RS;</li>`+
+   `<li>Perguntar ao MDIC se o 9302 tem sigilo ou aparece em outra consulta;</li>`+
+   `<li>Conferir a nota técnica do NCM 9303.30.00 e refazer a consulta para 9301 e 9302.</li></ul>`+
+   `<p class="conc">Até isso ser esclarecido, os valores do Comex Stat não devem ser lidos como cobertura completa do setor.</p>`;
+}
+
+function grafBarras(){
+  const L=D.linhas, anos=L.map(x=>String(x.ano));
+  const rfb=L.map(x=>{const v=serieRfb(x); return v===null?null:v/1e9;});
+  const cores=L.map(x=>x.confiavel===1?"#22C55E":"#6B7280");
+  const t=[
+    {type:"bar",name:"Comex Stat (R$)",x:anos,y:L.map(x=>x.brl/1e9),marker:{color:"#3B82F6"},
+     customdata:L.map(x=>"US$ "+f1(x.usd/1e6)+" mi × PTAX "+f2(x.ptax).replace(",",",")),
+     hovertemplate:"<b>%{x}</b><br>Comex Stat: R$ %{y:.2f} bi<br>%{customdata}<extra></extra>"},
+    {type:"bar",name:"Receita Federal",x:anos,y:rfb,marker:{color:cores},
+     hovertemplate:"<b>%{x}</b><br>Receita: R$ %{y:.2f} bi<extra></extra>"}
+  ];
+  const l=layoutBase(); l.barmode="group"; l.yaxis.tickprefix="R$ "; l.yaxis.ticksuffix=" bi"; l.yaxis.tickformat=".1f"; l.margin.l=75;
+  Plotly.react("g-bar",t,l,CFG);
+  $("sub-graf").textContent = ($("serie").value==="classe"?"Receita: classe 2550":"Receita: subclasse 2550-1/02")+" · Comex Stat: capítulo 93 · "+D.linhas[0].ano+"–"+D.anoFim;
+}
+
+function grafDif(){
+  const L=D.linhas.filter(x=>serieRfb(x)!==null);
+  const dif=L.map(x=>(serieRfb(x)/x.brl-1)*100);
+  const l=layoutBase(); l.yaxis.ticksuffix="%"; l.yaxis.tickformat=".0f";
+  Plotly.react("g-dif",[{type:"bar",x:L.map(x=>String(x.ano)),y:dif,
+    marker:{color:L.map(x=>x.confiavel===1?"#22C55E":"#6B7280")},
+    text:dif.map(v=>(v>0?"+":"")+f1(v)+"%"),textposition:"outside",cliponaxis:false,
+    hovertemplate:"<b>%{x}</b><br>%{y:.1f}%<extra></extra>"}],l,CFG);
+}
+
+function tabela(){
+  const lin=D.linhas.map(x=>{
+    const r=serieRfb(x), obs=[];
+    if(r===null) obs.push(x.ano<=2018?"Receita: subclasse não publicada":"sem dado da Receita neste arquivo");
+    else { if(x.confiavel===0) obs.push("exportação da Receita subnotificada");
+           if(x.incompleta===1 && $("serie").value==="classe") obs.push("classe incompleta (2550-1/01 oculta)"); }
+    const dif=r===null?"—":((r/x.brl-1)*100).toLocaleString("pt-BR",{signDisplay:"always",minimumFractionDigits:1,maximumFractionDigits:1})+"%";
+    return `<tr class="${x.confiavel===0?"ruim":""}"><td>${x.ano}</td><td class="n">${f1(x.usd/1e6)}</td><td class="n">${x.ptax.toFixed(4).replace(".",",")}</td>`+
+      `<td class="n">${f1(x.brl/1e6)}</td><td class="n">${r===null?"—":f1(r/1e6)}</td><td class="n">${dif}</td><td class="obs">${obs.join("; ")}</td></tr>`;
+  }).join("");
+  $("tabela").innerHTML="<table><tr><th>Ano</th><th class='n'>Comex Stat (US$ mi)</th><th class='n'>PTAX média</th><th class='n'>Comex Stat (R$ mi)</th><th class='n'>Receita (R$ mi)</th><th class='n'>Diferença</th><th>Observação</th></tr>"+lin+"</table>";
+}
+
+function grafLinha(){
+  const L=D.linhas, l=layoutBase();
+  l.yaxis.tickprefix="R$ "; l.margin.l=75; l.hovermode="x unified";
+  const anos=L.map(x=>String(x.ano)), rfb=L.map(serieRfb);
+  const ruimOuPonte=L.map((x,i)=>x.confiavel===0||(i>0&&L[i-1].confiavel===0&&x.confiavel===1));
+  const t=[
+    {type:"scatter",mode:"lines+markers",name:"Comex Stat (R$)",x:anos,y:L.map(x=>x.brl/1e9),
+     line:{color:"#3B82F6",width:3},marker:{size:7},hovertemplate:"R$ %{y:.2f} bi<extra>Comex Stat</extra>"},
+    {type:"scatter",mode:"lines+markers",name:"Receita (subnotificada)",x:anos,
+     y:rfb.map((v,i)=>v!==null&&ruimOuPonte[i]?v/1e9:null),line:{color:"#9CA3AF",width:2,dash:"dot"},marker:{size:7},
+     connectgaps:false,hovertemplate:"R$ %{y:.2f} bi<extra>Receita (subnotificada)</extra>"},
+    {type:"scatter",mode:"lines+markers",name:"Receita (confiável)",x:anos,
+     y:rfb.map((v,i)=>v!==null&&L[i].confiavel===1?v/1e9:null),line:{color:"#22C55E",width:3},marker:{size:7},
+     connectgaps:false,hovertemplate:"R$ %{y:.2f} bi<extra>Receita</extra>"}
+  ];
+  l.yaxis.ticksuffix=" bi"; l.yaxis.tickformat=".1f";
+  Plotly.react("g-linha",t,l,CFG);
+  $("sub-linha").textContent="Valor anual em R$ bilhões · "+($("serie").value==="classe"?"Receita: classe 2550":"Receita: subclasse 2550-1/02")+" · a linha tracejada cinza marca os anos de subnotificação da Receita";
+  $("leg-linha").innerHTML="<span>Sem pontos da Receita em 2016–2018 (subclasse não publicada) e em 2025 (sem dado neste arquivo).</span>";
+}
+
+function render(){ grafBarras(); grafDif(); tabela(); grafLinha(); }
+avisos(); atencao(); $("serie").onchange=render; render();
+</script></body></html>

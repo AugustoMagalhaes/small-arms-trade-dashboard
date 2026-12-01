@@ -9,13 +9,13 @@ nav{display:flex;gap:4px;background:#161B22;border-bottom:1px solid #30363D;padd
 .tab:hover{color:#E6EDF3}.tab.on{color:#E6EDF3;border-bottom-color:#3B82F6}
 iframe{display:none;width:100%;height:calc(100% - 46px);border:0;background:#0D1117}iframe.on{display:block}
 </style></head><body>
-<nav><button class="tab" data-k="antigo">Comércio exterior (Exp/Imp por NCM)</button><button class="tab" data-k="detalhado">Exportações detalhadas</button><button class="tab" data-k="tabela">Tabela de dados</button></nav><iframe id="f-antigo" data-src="comex_antigo.html" title="Comércio exterior (Exp/Imp por NCM)"></iframe><iframe id="f-detalhado" data-src="exportacoes_detalhadas.html" title="Exportações detalhadas"></iframe><iframe id="f-tabela" data-src="tabela_dados.html" title="Tabela de dados"></iframe>
+<nav><button class="tab" data-k="antigo">Comércio exterior (Exp/Imp por NCM)</button><button class="tab" data-k="detalhado">Exportações detalhadas</button><button class="tab" data-k="tabela">Tabela de dados</button><button class="tab" data-k="comexreceita">Comex Stat × Receita Federal</button></nav><iframe id="f-antigo" data-src="comex_antigo.html" title="Comércio exterior (Exp/Imp por NCM)"></iframe><iframe id="f-detalhado" data-src="exportacoes_detalhadas.html" title="Exportações detalhadas"></iframe><iframe id="f-tabela" data-src="tabela_dados.html" title="Tabela de dados"></iframe><iframe id="f-comexreceita" data-src="comex_receita.html" title="Comex Stat × Receita Federal"></iframe>
 <script>
 function abrir(k){
   document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("on",b.dataset.k===k));
   document.querySelectorAll("iframe").forEach(f=>{
     const on=f.id==="f-"+k; f.classList.toggle("on",on);
-    if(on&&!f.src) f.src=f.dataset.src;   // carrega só ao abrir (Plotly mede o tamanho certo)
+    if(on&&!f.src) f.src=f.dataset.src;
   });
   history.replaceState(null,"","#"+k);
 }
@@ -25,5 +25,5 @@ function abrirTabela(f){
   const go=()=>fr.contentWindow.aplicarFiltros(f);
   if(fr.contentWindow.aplicarFiltros) go(); else fr.addEventListener("load",go,{once:true});
 }
-abrir(["antigo","detalhado","tabela"].includes(location.hash.slice(1))?location.hash.slice(1):"antigo");
+abrir(["antigo","detalhado","tabela","comexreceita"].includes(location.hash.slice(1))?location.hash.slice(1):"antigo");
 </script></body></html>
