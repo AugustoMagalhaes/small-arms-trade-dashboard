@@ -6,37 +6,46 @@ O mapa usa um GeoJSON dos estados, baixado uma vez e guardado em br_estados.geoj
 """
 
 import json
-import os
 import sys
 import urllib.request
+from pathlib import Path
+from typing import Any
 
 import pandas as pd
 
-AQUI = os.path.dirname(os.path.abspath(__file__))
-EXCEL = (
-    sys.argv[1]
-    if len(sys.argv) > 1
-    else os.path.join(
-        AQUI, "V_EXPORTACAO_GERAL_1997-01_2026-12_DT20261110_SMALL_ARMS_FILTRADOS.xlsx"
-    )
+AQUI: Path = Path(__file__).resolve().parent
+ARQUIVO_PADRAO: Path = (
+    AQUI / "V_EXPORTACAO_GERAL_1997-01_2026-12_DT20261110_SMALL_ARMS_FILTRADOS.xlsx"
 )
-GEO_URL = (
+GEO_URL: str = (
     "https://raw.githubusercontent.com/codeforgermany/click_that_hood/"
     "main/public/data/brazil-states.geojson"
 )
-GEO_CACHE = os.path.join(AQUI, "br_estados.geojson")
-SAIDA = os.path.join(AQUI, "docs", "exportacoes_detalhadas.html")
+GEO_CACHE: Path = AQUI / "br_estados.geojson"
+SAIDA: Path = AQUI / "docs" / "exportacoes_detalhadas.html"
 
-BG, BG2, BG3, BORDA, TEXTO, TEXTO2 = (
-    "#0D1117",
-    "#161B22",
-    "#1C2128",
-    "#30363D",
-    "#E6EDF3",
-    "#8B949E",
-)
+ANO_INICIAL: int = 1997
+N_ESTADOS: int = 27
+CASAS_COORDENADA: int = 2
+MIN_PONTOS_ANEL: int = 4
+CHAVE_UNICA: list[str] = [
+    "Ano",
+    "Mês",
+    "Países",
+    "Código NCM",
+    "Via",
+    "UF do Produto",
+    "URF",
+]
 
-UF_SIGLA = {
+BG: str = "#0D1117"
+BG2: str = "#161B22"
+BG3: str = "#1C2128"
+BORDA: str = "#30363D"
+TEXTO: str = "#E6EDF3"
+TEXTO2: str = "#8B949E"
+
+UF_SIGLA: dict[str, str] = {
     "Acre": "AC",
     "Alagoas": "AL",
     "Amapá": "AP",
@@ -65,124 +74,24 @@ UF_SIGLA = {
     "Sergipe": "SE",
     "Tocantins": "TO",
 }
-SEM_UF = {
+SEM_UF: dict[str, str] = {
     "Não Declarada": "ND",
     "Reexportação": "REEXP",
     "Mercadoria Nacionalizada": "NAC",
 }
-SEM_UF_NOME = {
+SEM_UF_NOME: dict[str, str] = {
     "ND": "Não declarada",
     "REEXP": "Reexportação",
     "NAC": "Mercadoria nacionalizada",
 }
 
-CATS = ["Armas de Fogo", "Munição e Cartuchos", "Partes e Acessórios"]
-CAT_COR = {
+CATS: list[str] = ["Armas de Fogo", "Munição e Cartuchos", "Partes e Acessórios"]
+CAT_COR: dict[str, str] = {
     "Armas de Fogo": "#22C55E",
     "Munição e Cartuchos": "#3B82F6",
     "Partes e Acessórios": "#F97316",
 }
-
-
-def categoria(ncm: int) -> str:
-    s = str(ncm)
-    if s.startswith(("9303", "9302", "9301")):
-        return "Armas de Fogo"
-    if s.startswith("9306"):
-        return "Munição e Cartuchos"
-    if s.startswith("9305"):
-        return "Partes e Acessórios"
-    raise ValueError(f"NCM fora do escopo small arms: {ncm}")
-
-
-# ---------- 1) leitura e conferências ----------
-df = pd.read_excel(EXCEL, sheet_name="Resultado")
-df["Código NCM"] = df["Código NCM"].astype(str).str.strip()
-
-# a) NÃO pode conter posição 9304 (armas de ar/mola etc.)
-n9304 = df["Código NCM"].str.startswith("9304").sum()
-assert n9304 == 0, f"ERRO: {n9304} linhas com NCM 9304xxxx no arquivo"
-# b) só capítulo 93
-assert df["Código NCM"].str.startswith("93").all(), "NCM fora do capítulo 93"
-# c) cobertura temporal
-anos = sorted(df["Ano"].unique())
-assert anos[0] == 1997, f"série não começa em 1997: {anos[0]}"
-assert df["Valor US$ FOB"].notna().all()
-assert not df.duplicated(
-    ["Ano", "Mês", "Países", "Código NCM", "Via", "UF do Produto", "URF"]
-).any(), "linhas duplicadas na chave Ano/Mês/País/NCM/Via/UF/URF"
-
-df["mes"] = df["Mês"].astype(str).str[:2].astype(int)
-df["uf"] = df["UF do Produto"].map({**UF_SIGLA, **SEM_UF})
-assert df["uf"].notna().all(), df.loc[df["uf"].isna(), "UF do Produto"].unique()
-
-det = pd.read_excel(EXCEL, sheet_name="Detalhamento")
-col_ncm = [c for c in det.columns if str(c).startswith("NCM")][0]
-consultadas = sorted(str(int(x)) for x in det[col_ncm].dropna())
-assert not any(c.startswith("9304") for c in consultadas), "consulta inclui 9304"
-ncms = sorted(df["Código NCM"].unique())
-assert set(ncms) <= set(consultadas), "NCM no resultado que não consta no Detalhamento"
-print(
-    f"Linhas: {len(df):,} | {anos[0]}-{anos[-1]} | total US$ {df['Valor US$ FOB'].sum():,.0f}"
-)
-print("NCMs presentes:", ", ".join(ncms))
-print(
-    f"NCMs consultadas: {len(consultadas)} | com exportação: {len(ncms)} | sem: {sorted(set(consultadas) - set(ncms))}"
-)
-print("OK: nenhuma linha 9304xxxx")
-
-# ---------- 2) GeoJSON simplificado ----------
-if not os.path.exists(GEO_CACHE):
-    print("Baixando GeoJSON dos estados...")
-    urllib.request.urlretrieve(GEO_URL, GEO_CACHE)
-geo = json.load(open(GEO_CACHE, encoding="utf-8"))
-
-
-def simplifica(anel):
-    out, ult = [], None
-    for x, y in anel:
-        p = [round(x, 2), round(y, 2)]
-        if p != ult:
-            out.append(p)
-            ult = p
-    return out if len(out) >= 4 else anel
-
-
-def area(r):
-    return (
-        sum(r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1] for i in range(len(r) - 1))
-        / 2
-    )
-
-
-def orienta(poly):
-    out = []
-    for i, anel in enumerate(poly):
-        ccw = area(anel) > 0
-        out.append(anel if ccw == (i != 0) else anel[::-1])
-    return out
-
-
-feats = []
-for f in geo["features"]:
-    g = f["geometry"]
-    polys = [g["coordinates"]] if g["type"] == "Polygon" else g["coordinates"]
-    polys = [orienta([simplifica(a) for a in poly]) for poly in polys]
-    feats.append(
-        {
-            "type": "Feature",
-            "properties": {
-                "sigla": f["properties"]["sigla"],
-                "nome": f["properties"]["name"],
-            },
-            "geometry": {"type": "MultiPolygon", "coordinates": polys},
-        }
-    )
-geo_min = {"type": "FeatureCollection", "features": feats}
-assert len(feats) == 27
-
-# ---------- 3) dados compactos ----------
-NOME = {
+NOME_NCM: dict[str, str] = {
     "93019000": "Outras armas de guerra",
     "93020000": "Revólveres e pistolas",
     "93031000": "Armas de fogo de carregar pela boca",
@@ -201,70 +110,8 @@ NOME = {
     "93062190": "Outros cartuchos",
     "93063000": "Outros cartuchos e partes",
 }
-desc = (
-    df.drop_duplicates("Código NCM").set_index("Código NCM")["Descrição NCM"].to_dict()
-)
-tot_ncm = df.groupby("Código NCM")["Valor US$ FOB"].sum().to_dict()
-ano_ncm = df.groupby("Código NCM")["Ano"].agg(["min", "max"]).to_dict("index")
-ncm_meta = [
-    {
-        "code": c,
-        "cat": categoria(int(c)),
-        "label": f"{c} — {NOME.get(c, c)}",
-        "desc": str(desc.get(c, NOME.get(c, ""))).strip(),
-        "tem": c in tot_ncm,
-        "total": round(float(tot_ncm.get(c, 0)), 2),
-        "de": int(ano_ncm[c]["min"]) if c in ano_ncm else None,
-        "ate": int(ano_ncm[c]["max"]) if c in ano_ncm else None,
-    }
-    for c in consultadas
-]
-ncm_idx = {m["code"]: i for i, m in enumerate(ncm_meta)}
-paises = list(
-    df.groupby("Países")["Valor US$ FOB"].sum().sort_values(ascending=False).index
-)
-pais_idx = {p: i for i, p in enumerate(paises)}
-ufs = list(df.groupby("uf")["Valor US$ FOB"].sum().sort_values(ascending=False).index)
-uf_idx = {u: i for i, u in enumerate(ufs)}
-vias = list(df.groupby("Via")["Valor US$ FOB"].sum().sort_values(ascending=False).index)
-via_idx = {v: i for i, v in enumerate(vias)}
-nome_uf = {v: k for k, v in UF_SIGLA.items()}
-nome_uf.update(SEM_UF_NOME)
 
-rows = [
-    [int(a), int(m), uf_idx[u], pais_idx[p], ncm_idx[n], via_idx[v], round(float(x), 2)]
-    for a, m, u, p, n, v, x in zip(
-        df["Ano"],
-        df["mes"],
-        df["uf"],
-        df["Países"],
-        df["Código NCM"],
-        df["Via"],
-        df["Valor US$ FOB"],
-    )
-]
-ult = df.sort_values(["Ano", "mes"]).iloc[-1]
-periodo_txt = f"01/{anos[0]} a {int(ult['mes']):02d}/{int(ult['Ano'])}"
-n_sem = len(consultadas) - len(ncms)
-
-DADOS = {
-    "rows": rows,
-    "ufs": ufs,
-    "nomeUf": nome_uf,
-    "paises": paises,
-    "vias": vias,
-    "ncms": ncm_meta,
-    "cats": CATS,
-    "catCor": CAT_COR,
-    "anos": [int(a) for a in anos],
-    "semUf": list(SEM_UF_NOME),
-    "geo": geo_min,
-}
-dados_json = json.dumps(DADOS, ensure_ascii=False, separators=(",", ":")).replace(
-    "</", "<\\/"
-)
-
-HTML = r"""<!DOCTYPE html>
+HTML_MODELO: str = r"""<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Exportações detalhadas — Armas de Fogo</title>
@@ -557,24 +404,263 @@ function render(){
 })();
 </script></body></html>
 """
-subs = {
-    "__DADOS__": dados_json,
-    "__PERIODO__": periodo_txt,
-    "__NCONS__": str(len(consultadas)),
-    "__NCOM__": str(len(ncms)),
-    "__NSEM__": str(n_sem),
-    "__ARQ__": os.path.basename(EXCEL),
-    "__BG3__": BG3,
-    "__BG2__": BG2,
-    "__BG__": BG,
-    "__BORDA__": BORDA,
-    "__TEXTO2__": TEXTO2,
-    "__TEXTO__": TEXTO,
-}
-for k, v in subs.items():
-    HTML = HTML.replace(k, v)
 
-os.makedirs(os.path.dirname(SAIDA), exist_ok=True)
-with open(SAIDA, "w", encoding="utf-8") as fh:
-    fh.write(HTML)
-print(f"Gerado: {SAIDA} ({os.path.getsize(SAIDA) / 1024:.0f} KB)")
+
+def categoria(ncm: int) -> str:
+    """Classifica o NCM em armas, munição ou partes."""
+    codigo = str(ncm)
+    if codigo.startswith(("9303", "9302", "9301")):
+        return "Armas de Fogo"
+    if codigo.startswith("9306"):
+        return "Munição e Cartuchos"
+    if codigo.startswith("9305"):
+        return "Partes e Acessórios"
+    raise ValueError(f"NCM fora do escopo small arms: {ncm}")
+
+
+def ler_resultados(arquivo: Path) -> pd.DataFrame:
+    """Lê a aba Resultado e confere a consistência dos dados."""
+    df = pd.read_excel(arquivo, sheet_name="Resultado")
+    df["Código NCM"] = df["Código NCM"].astype(str).str.strip()
+
+    n9304 = df["Código NCM"].str.startswith("9304").sum()
+    assert n9304 == 0, f"ERRO: {n9304} linhas com NCM 9304xxxx no arquivo"
+    assert df["Código NCM"].str.startswith("93").all(), "NCM fora do capítulo 93"
+    anos = sorted(df["Ano"].unique())
+    assert anos[0] == ANO_INICIAL, f"série não começa em {ANO_INICIAL}: {anos[0]}"
+    assert df["Valor US$ FOB"].notna().all()
+    assert not df.duplicated(CHAVE_UNICA).any(), (
+        "linhas duplicadas na chave Ano/Mês/País/NCM/Via/UF/URF"
+    )
+
+    df["mes"] = df["Mês"].astype(str).str[:2].astype(int)
+    df["uf"] = df["UF do Produto"].map({**UF_SIGLA, **SEM_UF})
+    assert df["uf"].notna().all(), df.loc[df["uf"].isna(), "UF do Produto"].unique()
+    return df
+
+
+def ncms_consultados(arquivo: Path) -> list[str]:
+    """Lista os NCMs pedidos na consulta (aba Detalhamento)."""
+    det = pd.read_excel(arquivo, sheet_name="Detalhamento")
+    col_ncm = next(c for c in det.columns if str(c).startswith("NCM"))
+    consultadas = sorted(str(int(x)) for x in det[col_ncm].dropna())
+    assert not any(c.startswith("9304") for c in consultadas), "consulta inclui 9304"
+    return consultadas
+
+
+def resumir(df: pd.DataFrame, consultadas: list[str], ncms: list[str]) -> None:
+    """Confere os NCMs do resultado contra a consulta e imprime um resumo."""
+    assert set(ncms) <= set(consultadas), (
+        "NCM no resultado que não consta no Detalhamento"
+    )
+    anos = sorted(df["Ano"].unique())
+    print(
+        f"Linhas: {len(df):,} | {anos[0]}-{anos[-1]} | "
+        f"total US$ {df['Valor US$ FOB'].sum():,.0f}"
+    )
+    print("NCMs presentes:", ", ".join(ncms))
+    print(
+        f"NCMs consultadas: {len(consultadas)} | com exportação: {len(ncms)} | "
+        f"sem: {sorted(set(consultadas) - set(ncms))}"
+    )
+    print("OK: nenhuma linha 9304xxxx")
+
+
+def carregar_geojson() -> dict[str, Any]:
+    """Lê o GeoJSON dos estados, baixando-o na primeira vez."""
+    if not GEO_CACHE.exists():
+        print("Baixando GeoJSON dos estados...")
+        urllib.request.urlretrieve(GEO_URL, GEO_CACHE)
+    return json.loads(GEO_CACHE.read_text(encoding="utf-8"))
+
+
+def simplifica(anel: list[list[float]]) -> list[list[float]]:
+    """Arredonda as coordenadas e remove pontos repetidos de um anel."""
+    saida: list[list[float]] = []
+    ultimo: list[float] | None = None
+    for x, y in anel:
+        ponto = [round(x, CASAS_COORDENADA), round(y, CASAS_COORDENADA)]
+        if ponto != ultimo:
+            saida.append(ponto)
+            ultimo = ponto
+    return saida if len(saida) >= MIN_PONTOS_ANEL else anel
+
+
+def area(anel: list[list[float]]) -> float:
+    """Área com sinal do anel; positiva quando está no sentido anti-horário."""
+    return (
+        sum(
+            anel[i][0] * anel[i + 1][1] - anel[i + 1][0] * anel[i][1]
+            for i in range(len(anel) - 1)
+        )
+        / 2
+    )
+
+
+def orienta(poligono: list[list[list[float]]]) -> list[list[list[float]]]:
+    """Orienta o anel externo e os buracos no sentido esperado pelo Plotly."""
+    saida: list[list[list[float]]] = []
+    for i, anel in enumerate(poligono):
+        anti_horario = area(anel) > 0
+        saida.append(anel if anti_horario == (i != 0) else anel[::-1])
+    return saida
+
+
+def simplificar_geojson(geo: dict[str, Any]) -> dict[str, Any]:
+    """Reduz o GeoJSON ao necessário para o mapa."""
+    feats: list[dict[str, Any]] = []
+    for feature in geo["features"]:
+        geometria = feature["geometry"]
+        if geometria["type"] == "Polygon":
+            poligonos = [geometria["coordinates"]]
+        else:
+            poligonos = geometria["coordinates"]
+        poligonos = [
+            orienta([simplifica(anel) for anel in poligono]) for poligono in poligonos
+        ]
+        feats.append(
+            {
+                "type": "Feature",
+                "properties": {
+                    "sigla": feature["properties"]["sigla"],
+                    "nome": feature["properties"]["name"],
+                },
+                "geometry": {"type": "MultiPolygon", "coordinates": poligonos},
+            }
+        )
+    assert len(feats) == N_ESTADOS
+    return {"type": "FeatureCollection", "features": feats}
+
+
+def montar_dados(
+    df: pd.DataFrame, consultadas: list[str], geo: dict[str, Any]
+) -> dict[str, Any]:
+    """Compacta o resultado em listas e índices para o JavaScript da página."""
+    desc = (
+        df.drop_duplicates("Código NCM")
+        .set_index("Código NCM")["Descrição NCM"]
+        .to_dict()
+    )
+    tot_ncm = df.groupby("Código NCM")["Valor US$ FOB"].sum().to_dict()
+    ano_ncm = df.groupby("Código NCM")["Ano"].agg(["min", "max"]).to_dict("index")
+    ncm_meta: list[dict[str, Any]] = [
+        {
+            "code": c,
+            "cat": categoria(int(c)),
+            "label": f"{c} — {NOME_NCM.get(c, c)}",
+            "desc": str(desc.get(c, NOME_NCM.get(c, ""))).strip(),
+            "tem": c in tot_ncm,
+            "total": round(float(tot_ncm.get(c, 0)), 2),
+            "de": int(ano_ncm[c]["min"]) if c in ano_ncm else None,
+            "ate": int(ano_ncm[c]["max"]) if c in ano_ncm else None,
+        }
+        for c in consultadas
+    ]
+    ncm_idx = {m["code"]: i for i, m in enumerate(ncm_meta)}
+    paises = list(
+        df.groupby("Países")["Valor US$ FOB"].sum().sort_values(ascending=False).index
+    )
+    pais_idx = {p: i for i, p in enumerate(paises)}
+    ufs = list(
+        df.groupby("uf")["Valor US$ FOB"].sum().sort_values(ascending=False).index
+    )
+    uf_idx = {u: i for i, u in enumerate(ufs)}
+    vias = list(
+        df.groupby("Via")["Valor US$ FOB"].sum().sort_values(ascending=False).index
+    )
+    via_idx = {v: i for i, v in enumerate(vias)}
+    nome_uf = {sigla: nome for nome, sigla in UF_SIGLA.items()}
+    nome_uf.update(SEM_UF_NOME)
+
+    rows = [
+        [
+            int(a),
+            int(m),
+            uf_idx[u],
+            pais_idx[p],
+            ncm_idx[n],
+            via_idx[v],
+            round(float(x), 2),
+        ]
+        for a, m, u, p, n, v, x in zip(
+            df["Ano"],
+            df["mes"],
+            df["uf"],
+            df["Países"],
+            df["Código NCM"],
+            df["Via"],
+            df["Valor US$ FOB"],
+            strict=True,
+        )
+    ]
+    return {
+        "rows": rows,
+        "ufs": ufs,
+        "nomeUf": nome_uf,
+        "paises": paises,
+        "vias": vias,
+        "ncms": ncm_meta,
+        "cats": CATS,
+        "catCor": CAT_COR,
+        "anos": [int(a) for a in sorted(df["Ano"].unique())],
+        "semUf": list(SEM_UF_NOME),
+        "geo": geo,
+    }
+
+
+def periodo_texto(df: pd.DataFrame) -> str:
+    """Texto do período coberto, do primeiro ano ao último mês com dado."""
+    ultimo = df.sort_values(["Ano", "mes"]).iloc[-1]
+    primeiro_ano = sorted(df["Ano"].unique())[0]
+    return f"01/{primeiro_ano} a {int(ultimo['mes']):02d}/{int(ultimo['Ano'])}"
+
+
+def renderizar(
+    dados: dict[str, Any],
+    periodo: str,
+    n_consultadas: int,
+    n_com_exportacao: int,
+    arquivo: Path,
+) -> str:
+    """Preenche o modelo HTML com os dados e as cores."""
+    dados_json = json.dumps(dados, ensure_ascii=False, separators=(",", ":")).replace(
+        "</", "<\\/"
+    )
+    substituicoes = {
+        "__DADOS__": dados_json,
+        "__PERIODO__": periodo,
+        "__NCONS__": str(n_consultadas),
+        "__NCOM__": str(n_com_exportacao),
+        "__NSEM__": str(n_consultadas - n_com_exportacao),
+        "__ARQ__": arquivo.name,
+        "__BG3__": BG3,
+        "__BG2__": BG2,
+        "__BG__": BG,
+        "__BORDA__": BORDA,
+        "__TEXTO2__": TEXTO2,
+        "__TEXTO__": TEXTO,
+    }
+    html = HTML_MODELO
+    for chave, valor in substituicoes.items():
+        html = html.replace(chave, valor)
+    return html
+
+
+def main(arquivo: Path) -> None:
+    """Gera a página a partir do Excel do Comex Stat."""
+    df = ler_resultados(arquivo)
+    consultadas = ncms_consultados(arquivo)
+    ncms = sorted(df["Código NCM"].unique())
+    resumir(df, consultadas, ncms)
+
+    geo = simplificar_geojson(carregar_geojson())
+    dados = montar_dados(df, consultadas, geo)
+    html = renderizar(dados, periodo_texto(df), len(consultadas), len(ncms), arquivo)
+
+    SAIDA.parent.mkdir(parents=True, exist_ok=True)
+    SAIDA.write_text(html, encoding="utf-8")
+    print(f"Gerado: {SAIDA} ({SAIDA.stat().st_size / 1024:.0f} KB)")
+
+
+if __name__ == "__main__":
+    main(Path(sys.argv[1]) if len(sys.argv) > 1 else ARQUIVO_PADRAO)

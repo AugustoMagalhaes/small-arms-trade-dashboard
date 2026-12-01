@@ -1,14 +1,28 @@
+"""Gera docs/comex_antigo.html (aba "Comércio exterior (Exp/Imp por NCM)").
+
+Uso:  python script_antigo.py [--export]
+Fonte: dados_small_arms.xlsx (exportações e importações por NCM, uma coluna por ano).
+Sem --export, abre a página gerada no navegador.
+"""
+
 import colorsys
 import json
-import os
 import sys
 import webbrowser
+from pathlib import Path
+from typing import Any
 
 import pandas as pd
 
-ARQUIVO = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), "dados_small_arms.xlsx"
-)
+AQUI: Path = Path(__file__).resolve().parent
+ARQUIVO: Path = AQUI / "dados_small_arms.xlsx"
+SAIDA: Path = AQUI / "docs" / "comex_antigo.html"
+FLAG_EXPORTAR: str = "--export"
+
+FLUXOS: tuple[str, str] = ("Exportação", "Importação")
+LUZ_MIN: float = 0.28
+LUZ_MAX: float = 0.76
+VARIACAO_LUZ: float = 0.22
 
 LABELS: dict[int, str] = {
     93019000: "Outras Armas de Guerra",
@@ -30,17 +44,17 @@ CATEGORIAS: dict[str, list[int]] = {
     "Munição e Cartuchos": [93062100, 93062190, 93063000],
     "Partes e Acessórios": [93051000, 93052000, 93059100, 93059900],
 }
-CATEGORIAS_LIST = list(CATEGORIAS.keys())
-
-CATEGORIA_COR_BASE = {
+CATEGORIAS_LIST: list[str] = list(CATEGORIAS)
+CATEGORIA_COR_BASE: dict[str, str] = {
     "Armas de Fogo": "#22C55E",
     "Munição e Cartuchos": "#3B82F6",
     "Partes e Acessórios": "#F97316",
 }
+NCM_TO_CATEGORIA: dict[int, str] = {
+    ncm: categoria for categoria, lista in CATEGORIAS.items() for ncm in lista
+}
 
-NCM_TO_CATEGORIA = {ncm: cat for cat, lst in CATEGORIAS.items() for ncm in lst}
-
-MES_NOMES = {
+MES_NOMES: dict[int, str] = {
     1: "Janeiro",
     2: "Fevereiro",
     3: "Março",
@@ -54,7 +68,7 @@ MES_NOMES = {
     11: "Novembro",
     12: "Dezembro",
 }
-MES_ABREV = {
+MES_ABREV: dict[int, str] = {
     1: "Jan",
     2: "Fev",
     3: "Mar",
@@ -69,54 +83,104 @@ MES_ABREV = {
     12: "Dez",
 }
 
-UNIDADE_MAP = {
+UNIDADE_MAP: dict[str, str] = {
     "NUMERO (UNIDADE)": "Unidades",
     "QUILOGRAMA LIQUIDO": "kg",
 }
 
+AVISOS_QUALIDADE: dict[int, str] = {
+    93062100: (
+        "Quantidade (kg) de 2011-2012 é inconsistente com o restante da série "
+        "(preço implícito abaixo de US$ 4/kg, contra US$ 16-33/kg de 2013 em diante), "
+        "sugerindo mudança na metodologia de mensuração da Quantidade Estatística pelo "
+        "Comex Stat/MDIC nesse período. Os valores de FOB não aparentam ser afetados."
+    ),
+}
+
+VISUALIZACOES: list[tuple[str, str]] = [
+    ("evolucao", "Evolução Mensal"),
+    ("saldo", "Saldo Comercial"),
+    ("composicao", "Composição (Exp/Imp)"),
+    ("heatmap", "Heatmap"),
+    ("donut", "Participação (Donut)"),
+    ("preco", "Preço Médio"),
+]
+
+OPCOES_NIVEL: str = """
+        <option value="Categoria">Categoria (agrupado)</option>
+        <option value="NCM">NCM (detalhado)</option>
+    """
+OPCOES_FLUXO: str = """
+        <option value="Exportação">Exportação</option>
+        <option value="Importação">Importação</option>
+    """
+OPCOES_METRICA: str = """
+        <option value="fob">FOB (US$)</option>
+        <option value="qtd">Quantidade</option>
+    """
+OPCOES_GRANULARIDADE: str = """
+        <option value="anual">Anual</option>
+        <option value="mensal">Mensal</option>
+    """
+
+BG: str = "#0D1117"
+BG2: str = "#161B22"
+BG3: str = "#1C2128"
+BORDA: str = "#30363D"
+TEXTO: str = "#E6EDF3"
+TEXTO2: str = "#8B949E"
+
 
 def gerar_shades(hex_base: str, n: int) -> list[str]:
+    """Gera n tons da mesma cor, do mais escuro ao mais claro."""
     hex_base = hex_base.lstrip("#")
     r = int(hex_base[0:2], 16) / 255
     g = int(hex_base[2:4], 16) / 255
     b = int(hex_base[4:6], 16) / 255
-    h, l, s = colorsys.rgb_to_hls(r, g, b)
+    matiz, luz, saturacao = colorsys.rgb_to_hls(r, g, b)
     if n == 1:
-        lights = [l]
+        claridades = [luz]
     else:
-        lo, hi = max(0.28, l - 0.22), min(0.76, l + 0.22)
-        step = (hi - lo) / (n - 1)
-        lights = [lo + i * step for i in range(n)]
-    out = []
-    for li in lights:
-        rr, gg, bb = colorsys.hls_to_rgb(h, li, s)
-        out.append(f"#{round(rr * 255):02X}{round(gg * 255):02X}{round(bb * 255):02X}")
-    return out
+        minimo = max(LUZ_MIN, luz - VARIACAO_LUZ)
+        maximo = min(LUZ_MAX, luz + VARIACAO_LUZ)
+        passo = (maximo - minimo) / (n - 1)
+        claridades = [minimo + i * passo for i in range(n)]
+    cores: list[str] = []
+    for claridade in claridades:
+        rr, gg, bb = colorsys.hls_to_rgb(matiz, claridade, saturacao)
+        cores.append(
+            f"#{round(rr * 255):02X}{round(gg * 255):02X}{round(bb * 255):02X}"
+        )
+    return cores
 
 
-NCMS: list[str] = []
-CORES_CAT: dict[str, str] = {}
-for _cat, _ncm_list in CATEGORIAS.items():
-    _shades = gerar_shades(CATEGORIA_COR_BASE[_cat], len(_ncm_list))
-    for _ncm, _cor in zip(_ncm_list, _shades):
-        _label = LABELS[_ncm]
-        NCMS.append(_label)
-        CORES_CAT[_label] = _cor
+def montar_cores() -> tuple[list[str], dict[str, str]]:
+    """Lista os rótulos dos NCMs e atribui um tom da cor da categoria a cada um."""
+    ncms: list[str] = []
+    cores: dict[str, str] = {}
+    for categoria, lista in CATEGORIAS.items():
+        tons = gerar_shades(CATEGORIA_COR_BASE[categoria], len(lista))
+        for ncm, cor in zip(lista, tons, strict=True):
+            rotulo = LABELS[ncm]
+            ncms.append(rotulo)
+            cores[rotulo] = cor
+    return ncms, cores
 
 
-def carregar_dados():
+def carregar_dados() -> tuple[pd.DataFrame, dict[int, str], dict[str, str]]:
+    """Lê o Excel em formato largo e devolve os registros em formato longo."""
     df_raw = pd.read_excel(ARQUIVO, sheet_name="Resultado")
 
     anos_detectados = sorted(
         {
             int(c.split(" - ")[1])
             for c in df_raw.columns
-            if c.startswith("Exportação - ") or c.startswith("Importação - ")
+            if c.startswith(("Exportação - ", "Importação - "))
         }
     )
 
-    registros = []
-    descricoes = {}
+    registros: list[dict[str, Any]] = []
+    descricoes: dict[int, str] = {}
     ncm_unidade: dict[str, str] = {}
 
     for _, row in df_raw.iterrows():
@@ -136,7 +200,7 @@ def carregar_dados():
             continue
         mes_nome = MES_NOMES.get(mes_num, mes_raw)
 
-        for fluxo in ("Exportação", "Importação"):
+        for fluxo in FLUXOS:
             for ano in anos_detectados:
                 col_fob = f"{fluxo} - {ano} - Valor US$ FOB"
                 col_qtd = f"{fluxo} - {ano} - Quantidade Estatística"
@@ -166,26 +230,17 @@ def carregar_dados():
     return pd.DataFrame(registros), descricoes, ncm_unidade
 
 
-df, NCM_DESCRICOES_OFICIAIS, NCM_UNIDADE = carregar_dados()
-ANOS = sorted(int(a) for a in df["Ano"].unique())
-MESES = sorted(int(m) for m in df["MesNum"].unique())
-
-CATEGORIA_UNIDADE: dict[str, str] = {}
-for _cat, _ncm_list in CATEGORIAS.items():
-    _unidades = {NCM_UNIDADE.get(LABELS[n]) for n in _ncm_list}
-    CATEGORIA_UNIDADE[_cat] = _unidades.pop() if len(_unidades) == 1 else "Mista"
-
-AVISOS_QUALIDADE: dict[int, str] = {
-    93062100: (
-        "Quantidade (kg) de 2011-2012 é inconsistente com o restante da série "
-        "(preço implícito abaixo de US$ 4/kg, contra US$ 16-33/kg de 2013 em diante), "
-        "sugerindo mudança na metodologia de mensuração da Quantidade Estatística pelo "
-        "Comex Stat/MDIC nesse período. Os valores de FOB não aparentam ser afetados."
-    ),
-}
+def categoria_unidade(ncm_unidade: dict[str, str]) -> dict[str, str | None]:
+    """Unidade de cada categoria, ou "Mista" quando os NCMs divergem."""
+    resultado: dict[str, str | None] = {}
+    for categoria, lista in CATEGORIAS.items():
+        unidades = {ncm_unidade.get(LABELS[ncm]) for ncm in lista}
+        resultado[categoria] = unidades.pop() if len(unidades) == 1 else "Mista"
+    return resultado
 
 
-def fmt_usd(v):
+def fmt_usd(v: float) -> str:
+    """Formata um valor em dólares como US$ 1.2M, US$ 3K ou US$ 450."""
     if v >= 1e6:
         return f"US$ {v / 1e6:.1f}M"
     if v >= 1e3:
@@ -193,50 +248,77 @@ def fmt_usd(v):
     return f"US$ {v:,.0f}"
 
 
-_total_export_fob = df.loc[df["Fluxo"] == "Exportação", "FOB"].sum()
+def montar_cabecalhos(
+    df: pd.DataFrame,
+    anos: list[int],
+    meses: list[int],
+    ncm_unidade: dict[str, str],
+    descricoes: dict[int, str],
+) -> tuple[str, str]:
+    """Texto da fonte e descrição completa de cada NCM, para o topo da página."""
+    total_exportado = df.loc[df["Fluxo"] == "Exportação", "FOB"].sum()
+    fonte = (
+        f"Fonte: Comex Stat / MDIC · USD FOB · dados mensais · {len(LABELS)} NCMs · "
+        f"{MES_ABREV[meses[0]]}/{anos[0]}–{MES_ABREV[meses[-1]]}/{anos[-1]} · "
+        f"Total exportado no período: {fmt_usd(total_exportado)}"
+    )
+    detalhes = [
+        f"{ncm} — {LABELS[ncm]} ({ncm_unidade.get(LABELS[ncm], '—')}): "
+        f"{descricoes.get(ncm, '')}"
+        for lista in CATEGORIAS.values()
+        for ncm in lista
+    ]
+    return fonte, "\n".join(detalhes)
 
-HEADER_FONTE_TEXTO = (
-    f"Fonte: Comex Stat / MDIC · USD FOB · dados mensais · {len(LABELS)} NCMs · "
-    f"{MES_ABREV[MESES[0]]}/{ANOS[0]}–{MES_ABREV[MESES[-1]]}/{ANOS[-1]} · "
-    f"Total exportado no período: {fmt_usd(_total_export_fob)}"
-)
 
-_desc_ordenadas = []
-for _cat, _ncm_list in CATEGORIAS.items():
-    for _ncm in _ncm_list:
-        _unid = NCM_UNIDADE.get(LABELS[_ncm], "—")
-        _desc_ordenadas.append(
-            f"{_ncm} — {LABELS[_ncm]} ({_unid}): {NCM_DESCRICOES_OFICIAIS.get(_ncm, '')}"
+def bloco_ncm_checkboxes(
+    categoria: str, ncm_list: list[int], ncm_unidade: dict[str, str]
+) -> str:
+    """Caixas de seleção dos NCMs de uma categoria."""
+    cor = CATEGORIA_COR_BASE[categoria]
+    items = "".join(
+        f'<label class="chk"><input type="checkbox" class="ncm-check" value="{LABELS[n]}" checked> '
+        f'{LABELS[n]} <span class="unid-tag">{ncm_unidade.get(LABELS[n], "")}</span>'
+        + (
+            f' <span class="aviso-tag" title="{AVISOS_QUALIDADE[n]}">⚠ 2011–12</span>'
+            if n in AVISOS_QUALIDADE
+            else ""
         )
-HEADER_DETALHE_TEXTO = "\n".join(_desc_ordenadas)
+        + "</label>"
+        for n in ncm_list
+    )
+    return (
+        f'<div class="ncm-group"><div class="ncm-group-title" style="color:{cor}">'
+        f"{categoria}</div>{items}</div>"
+    )
 
-BG = "#0D1117"
-BG2 = "#161B22"
-BG3 = "#1C2128"
-BORDA = "#30363D"
-TEXTO = "#E6EDF3"
-TEXTO2 = "#8B949E"
 
+def gerar_html(
+    df: pd.DataFrame, descricoes: dict[int, str], ncm_unidade: dict[str, str]
+) -> Path:
+    """Monta a página com os gráficos de comércio exterior e grava em SAIDA."""
+    anos = sorted(int(a) for a in df["Ano"].unique())
+    meses = sorted(int(m) for m in df["MesNum"].unique())
+    ncms, cores_ncm = montar_cores()
+    header_html, detalhe_texto = montar_cabecalhos(
+        df, anos, meses, ncm_unidade, descricoes
+    )
+    detalhe_html = detalhe_texto.replace("\n", "<br>")
 
-def gerar_html():
-    os.makedirs("docs", exist_ok=True)
-
-    records = df.to_dict("records")
-    data_json = json.dumps(records, ensure_ascii=False)
-    ncms_json = json.dumps(NCMS, ensure_ascii=False)
+    data_json = json.dumps(df.to_dict("records"), ensure_ascii=False)
+    ncms_json = json.dumps(ncms, ensure_ascii=False)
     categorias_json = json.dumps(CATEGORIAS_LIST, ensure_ascii=False)
-    cores_ncm_json = json.dumps(CORES_CAT, ensure_ascii=False)
+    cores_ncm_json = json.dumps(cores_ncm, ensure_ascii=False)
     cores_cat_json = json.dumps(CATEGORIA_COR_BASE, ensure_ascii=False)
-    anos_json = json.dumps(ANOS)
-    meses_json = json.dumps(MESES)
+    anos_json = json.dumps(anos)
+    meses_json = json.dumps(meses)
     mes_abrev_json = json.dumps(
         {str(k): v for k, v in MES_ABREV.items()}, ensure_ascii=False
     )
-    ncm_unidade_json = json.dumps(NCM_UNIDADE, ensure_ascii=False)
-    categoria_unidade_json = json.dumps(CATEGORIA_UNIDADE, ensure_ascii=False)
-
-    header_html = HEADER_FONTE_TEXTO
-    detalhe_html = HEADER_DETALHE_TEXTO.replace("\n", "<br>")
+    ncm_unidade_json = json.dumps(ncm_unidade, ensure_ascii=False)
+    categoria_unidade_json = json.dumps(
+        categoria_unidade(ncm_unidade), ensure_ascii=False
+    )
 
     js = r"""
     const DATA = __DATA_JSON__;
@@ -927,47 +1009,23 @@ def gerar_html():
         .replace("__TEXTO2__", TEXTO2)
     )
 
-    ano_min, ano_max = ANOS[0], ANOS[-1]
+    ano_min, ano_max = anos[0], anos[-1]
     ano_default = ano_max
 
-    def bloco_ncm_checkboxes(cat_nome, ncm_list):
-        cor = CATEGORIA_COR_BASE[cat_nome]
-        items = "".join(
-            f'<label class="chk"><input type="checkbox" class="ncm-check" value="{LABELS[n]}" checked> '
-            f'{LABELS[n]} <span class="unid-tag">{NCM_UNIDADE.get(LABELS[n], "")}</span>'
-            + (
-                f' <span class="aviso-tag" title="{AVISOS_QUALIDADE[n]}">⚠ 2011–12</span>'
-                if n in AVISOS_QUALIDADE
-                else ""
-            )
-            + "</label>"
-            for n in ncm_list
-        )
-        return f'<div class="ncm-group"><div class="ncm-group-title" style="color:{cor}">{cat_nome}</div>{items}</div>'
-
     ncm_checkboxes_html = "".join(
-        bloco_ncm_checkboxes(cat, lst) for cat, lst in CATEGORIAS.items()
+        bloco_ncm_checkboxes(categoria, lista, ncm_unidade)
+        for categoria, lista in CATEGORIAS.items()
     )
-
     viz_checkboxes = "".join(
-        f'<label class="chk"><input type="checkbox" class="viz-check" value="{key}" checked> {label}</label>'
-        for key, label in [
-            ("evolucao", "Evolução Mensal"),
-            ("saldo", "Saldo Comercial"),
-            ("composicao", "Composição (Exp/Imp)"),
-            ("heatmap", "Heatmap"),
-            ("donut", "Participação (Donut)"),
-            ("preco", "Preço Médio"),
-        ]
+        f'<label class="chk"><input type="checkbox" class="viz-check" value="{chave}" checked> {rotulo}</label>'
+        for chave, rotulo in VISUALIZACOES
     )
-
     meses_checkboxes = "".join(
         f'<label class="chk chk-mes"><input type="checkbox" class="mes-check" value="{m}" checked> {MES_ABREV[m]}</label>'
-        for m in MESES
+        for m in meses
     )
-
-    ano_options = "".join(f'<option value="{a}">{a}</option>' for a in ANOS)
-    mes_options = "".join(f'<option value="{m}">{MES_ABREV[m]}</option>' for m in MESES)
+    ano_options = "".join(f'<option value="{a}">{a}</option>' for a in anos)
+    mes_options = "".join(f'<option value="{m}">{MES_ABREV[m]}</option>' for m in meses)
 
     avisos_itens = "".join(
         f"<li><b>{LABELS[n]}</b> ({n}): {texto}</li>"
@@ -984,23 +1042,6 @@ def gerar_html():
         if AVISOS_QUALIDADE
         else ""
     )
-
-    nivel_select = """
-        <option value="Categoria">Categoria (agrupado)</option>
-        <option value="NCM">NCM (detalhado)</option>
-    """
-    fluxo_select = """
-        <option value="Exportação">Exportação</option>
-        <option value="Importação">Importação</option>
-    """
-    metrica_select = """
-        <option value="fob">FOB (US$)</option>
-        <option value="qtd">Quantidade</option>
-    """
-    granularidade_select = """
-        <option value="anual">Anual</option>
-        <option value="mensal">Mensal</option>
-    """
 
     page = f"""<!DOCTYPE html>
 <html lang="pt-BR">
@@ -1117,7 +1158,7 @@ select:focus{{outline:1px solid #3B82F6}}
   <div class="card" id="section-evolucao">
     <div class="card-head">
       <h2>📈 Evolução Mensal</h2>
-      <select id="evolucao-metrica">{metrica_select}</select>
+      <select id="evolucao-metrica">{OPCOES_METRICA}</select>
     </div>
     <div class="card-subtitle" id="evolucao-subtitle"></div>
     <div id="graph-evolucao-container"></div>
@@ -1126,15 +1167,15 @@ select:focus{{outline:1px solid #3B82F6}}
   <div class="card" id="section-saldo">
     <div class="card-head">
       <h2>⚖️ Saldo Comercial</h2>
-      <select id="saldo-metrica">{metrica_select}</select>
+      <select id="saldo-metrica">{OPCOES_METRICA}</select>
     </div>
     <div class="card-subtitle" id="saldo-subtitle"></div>
     <div class="inline-controls">
       <div class="field"><label>Nível</label>
-        <select id="saldo-nivel">{nivel_select}</select>
+        <select id="saldo-nivel">{OPCOES_NIVEL}</select>
       </div>
       <div class="field"><label>Granularidade</label>
-        <select id="saldo-granularidade">{granularidade_select}</select>
+        <select id="saldo-granularidade">{OPCOES_GRANULARIDADE}</select>
       </div>
     </div>
     <div id="graph-saldo-container"></div>
@@ -1143,18 +1184,18 @@ select:focus{{outline:1px solid #3B82F6}}
   <div class="card" id="section-composicao">
     <div class="card-head">
       <h2>📦 Composição por Fluxo</h2>
-      <select id="comp-metrica">{metrica_select}</select>
+      <select id="comp-metrica">{OPCOES_METRICA}</select>
     </div>
     <div class="card-subtitle" id="composicao-subtitle"></div>
     <div class="inline-controls">
       <div class="field"><label>Fluxo</label>
-        <select id="comp-fluxo">{fluxo_select}</select>
+        <select id="comp-fluxo">{OPCOES_FLUXO}</select>
       </div>
       <div class="field"><label>Nível</label>
-        <select id="comp-nivel">{nivel_select}</select>
+        <select id="comp-nivel">{OPCOES_NIVEL}</select>
       </div>
       <div class="field"><label>Granularidade</label>
-        <select id="comp-granularidade">{granularidade_select}</select>
+        <select id="comp-granularidade">{OPCOES_GRANULARIDADE}</select>
       </div>
     </div>
     <div id="graph-composicao-container"></div>
@@ -1163,12 +1204,12 @@ select:focus{{outline:1px solid #3B82F6}}
   <div class="card" id="section-heatmap">
     <div class="card-head">
       <h2>🌡️ Heatmap de Intensidade</h2>
-      <select id="hm-metrica">{metrica_select}</select>
+      <select id="hm-metrica">{OPCOES_METRICA}</select>
     </div>
     <div class="card-subtitle" id="heatmap-subtitle"></div>
     <div class="inline-controls">
       <div class="field"><label>Fluxo</label>
-        <select id="hm-fluxo">{fluxo_select}</select>
+        <select id="hm-fluxo">{OPCOES_FLUXO}</select>
       </div>
       <div class="field" id="hm-nivel-wrap"><label>Nível</label>
         <select id="hm-nivel">
@@ -1183,7 +1224,7 @@ select:focus{{outline:1px solid #3B82F6}}
         </select>
       </div>
       <div class="field" id="hm-granularidade-wrap"><label>Granularidade</label>
-        <select id="hm-granularidade">{granularidade_select}</select>
+        <select id="hm-granularidade">{OPCOES_GRANULARIDADE}</select>
       </div>
     </div>
     <div id="graph-heatmap-container"></div>
@@ -1192,15 +1233,15 @@ select:focus{{outline:1px solid #3B82F6}}
   <div class="card" id="section-donut">
     <div class="card-head">
       <h2>🥧 Participação por Período</h2>
-      <select id="donut-metrica">{metrica_select}</select>
+      <select id="donut-metrica">{OPCOES_METRICA}</select>
     </div>
     <div class="card-subtitle" id="donut-subtitle"></div>
     <div class="inline-controls">
       <div class="field"><label>Fluxo</label>
-        <select id="donut-fluxo">{fluxo_select}</select>
+        <select id="donut-fluxo">{OPCOES_FLUXO}</select>
       </div>
       <div class="field"><label>Nível</label>
-        <select id="donut-nivel">{nivel_select}</select>
+        <select id="donut-nivel">{OPCOES_NIVEL}</select>
       </div>
       <div class="field"><label>Ano</label>
         <select id="donut-ano">{ano_options}</select>
@@ -1222,10 +1263,10 @@ select:focus{{outline:1px solid #3B82F6}}
     <div class="card-subtitle" id="preco-subtitle"></div>
     <div class="inline-controls">
       <div class="field"><label>Fluxo</label>
-        <select id="preco-fluxo">{fluxo_select}</select>
+        <select id="preco-fluxo">{OPCOES_FLUXO}</select>
       </div>
       <div class="field"><label>Nível</label>
-        <select id="preco-nivel">{nivel_select}</select>
+        <select id="preco-nivel">{OPCOES_NIVEL}</select>
       </div>
       <div class="field"><label>Unidade</label>
         <select id="preco-unidade">
@@ -1250,15 +1291,21 @@ select:focus{{outline:1px solid #3B82F6}}
 </body>
 </html>"""
 
-    with open("docs/comex_antigo.html", "w", encoding="utf-8") as f:
-        f.write(page)
+    SAIDA.parent.mkdir(parents=True, exist_ok=True)
+    SAIDA.write_text(page, encoding="utf-8")
     print(
         f"docs/comex_antigo.html gerado — {len(LABELS)} NCMs, dados mensais {ano_min}–{ano_max}"
     )
-    return os.path.abspath("docs/comex_antigo.html")
+    return SAIDA
+
+
+def main() -> None:
+    """Gera a página e, sem --export, abre no navegador."""
+    df, descricoes, ncm_unidade = carregar_dados()
+    caminho = gerar_html(df, descricoes, ncm_unidade)
+    if FLAG_EXPORTAR not in sys.argv:
+        webbrowser.open(caminho.as_uri())
 
 
 if __name__ == "__main__":
-    caminho = gerar_html()
-    if "--export" not in sys.argv:
-        webbrowser.open(f"file://{caminho}")
+    main()

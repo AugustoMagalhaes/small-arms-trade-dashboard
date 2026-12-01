@@ -1,91 +1,34 @@
 """Gera docs/tabela_dados.html (aba "Tabela de dados"): tabela filtravel/ordenavel com export xlsx/csv.
+
 Uso: python gera_tabela.py [caminho_do_excel]   (mesmo Excel do gera_detalhado.py)
 """
 
 import json
-import os
 import sys
+from pathlib import Path
+from typing import Any
 
 import pandas as pd
 
-AQUI = os.path.dirname(os.path.abspath(__file__))
-EXCEL = (
-    sys.argv[1]
-    if len(sys.argv) > 1
-    else os.path.join(
-        AQUI, "V_EXPORTACAO_GERAL_1997-01_2026-12_DT20261110_SMALL_ARMS_FILTRADOS.xlsx"
-    )
+AQUI: Path = Path(__file__).resolve().parent
+ARQUIVO_PADRAO: Path = (
+    AQUI / "V_EXPORTACAO_GERAL_1997-01_2026-12_DT20261110_SMALL_ARMS_FILTRADOS.xlsx"
 )
-SAIDA = os.path.join(AQUI, "docs", "tabela_dados.html")
-BG, BG2, BG3, BORDA, TEXTO, TEXTO2 = (
-    "#0D1117",
-    "#161B22",
-    "#1C2128",
-    "#30363D",
-    "#E6EDF3",
-    "#8B949E",
-)
+SAIDA: Path = AQUI / "docs" / "tabela_dados.html"
 
-df = pd.read_excel(EXCEL, sheet_name="Resultado")
-df["Código NCM"] = df["Código NCM"].astype(str).str.strip()
-assert not df["Código NCM"].str.startswith("9304").any(), (
-    "ERRO: NCM 9304xxxx no arquivo"
-)
-assert df["Código NCM"].str.startswith("93").all()
-df["mes"] = df["Mês"].astype(str).str[:2].astype(int)
-df["UF do Produto"] = df["UF do Produto"].replace(
-    {
-        "Não Declarada": "Não declarada",
-        "Mercadoria Nacionalizada": "Mercadoria nacionalizada",
-    }
-)
-print(
-    f"Linhas: {len(df):,} | total US$ {df['Valor US$ FOB'].sum():,.0f} | sem 9304: OK"
-)
+BG: str = "#0D1117"
+BG2: str = "#161B22"
+BG3: str = "#1C2128"
+BORDA: str = "#30363D"
+TEXTO: str = "#E6EDF3"
+TEXTO2: str = "#8B949E"
 
-
-def dim(col):
-    vals = sorted(df[col].unique(), key=str)
-    return vals, {v: i for i, v in enumerate(vals)}
-
-
-ufs, ui = dim("UF do Produto")
-paises, pi = dim("Países")
-ncms, ni = dim("Código NCM")
-vias, vi = dim("Via")
-urfs, ri = dim("URF")
-desc = (
-    df.drop_duplicates("Código NCM")
-    .set_index("Código NCM")["Descrição NCM"]
-    .astype(str)
-    .str.strip()
-    .to_dict()
-)
-rows = [
-    [int(a), int(m), ui[u], pi[p], ni[n], vi[v], ri[r], round(float(x), 2)]
-    for a, m, u, p, n, v, r, x in zip(
-        df["Ano"],
-        df["mes"],
-        df["UF do Produto"],
-        df["Países"],
-        df["Código NCM"],
-        df["Via"],
-        df["URF"],
-        df["Valor US$ FOB"],
-    )
-]
-D = {
-    "rows": rows,
-    "uf": ufs,
-    "pais": paises,
-    "ncm": ncms,
-    "ncmDesc": [desc[n] for n in ncms],
-    "via": vias,
-    "urf": urfs,
+UF_SEM_PADRAO: dict[str, str] = {
+    "Não Declarada": "Não declarada",
+    "Mercadoria Nacionalizada": "Mercadoria nacionalizada",
 }
-dados = json.dumps(D, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
 
-HTML = r"""<!DOCTYPE html>
+HTML_MODELO: str = r"""<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tabela de dados — Exportações</title>
@@ -224,20 +167,110 @@ function aplicarFiltros(f){ resetF();
   filtrar(); }
 resetF(); filtrar();
 </script></body></html>"""
-anos = df["Ano"]
-subs = {
-    "__DADOS__": dados,
-    "__N__": f"{len(df):,}".replace(",", "."),
-    "__PERIODO__": f"{anos.min()}–{anos.max()}",
-    "__BG3__": BG3,
-    "__BG2__": BG2,
-    "__BG__": BG,
-    "__BORDA__": BORDA,
-    "__TEXTO2__": TEXTO2,
-    "__TEXTO__": TEXTO,
-}
-for k, v in subs.items():
-    HTML = HTML.replace(k, v)
-os.makedirs(os.path.dirname(SAIDA), exist_ok=True)
-open(SAIDA, "w", encoding="utf-8").write(HTML)
-print(f"Gerado: {SAIDA} ({os.path.getsize(SAIDA) / 1024:.0f} KB)")
+
+
+def ler_resultados(arquivo: Path) -> pd.DataFrame:
+    """Lê a aba Resultado, confere o escopo e padroniza os nomes de UF."""
+    df = pd.read_excel(arquivo, sheet_name="Resultado")
+    df["Código NCM"] = df["Código NCM"].astype(str).str.strip()
+    assert not df["Código NCM"].str.startswith("9304").any(), (
+        "ERRO: NCM 9304xxxx no arquivo"
+    )
+    assert df["Código NCM"].str.startswith("93").all()
+    df["mes"] = df["Mês"].astype(str).str[:2].astype(int)
+    df["UF do Produto"] = df["UF do Produto"].replace(UF_SEM_PADRAO)
+    print(
+        f"Linhas: {len(df):,} | total US$ {df['Valor US$ FOB'].sum():,.0f} | "
+        "sem 9304: OK"
+    )
+    return df
+
+
+def dimensao(df: pd.DataFrame, coluna: str) -> tuple[list[str], dict[str, int]]:
+    """Valores distintos da coluna, em ordem, e o índice de cada um."""
+    valores = sorted(df[coluna].unique(), key=str)
+    return valores, {valor: i for i, valor in enumerate(valores)}
+
+
+def montar_dados(df: pd.DataFrame) -> dict[str, Any]:
+    """Compacta as linhas em índices para o JavaScript da página."""
+    ufs, uf_idx = dimensao(df, "UF do Produto")
+    paises, pais_idx = dimensao(df, "Países")
+    ncms, ncm_idx = dimensao(df, "Código NCM")
+    vias, via_idx = dimensao(df, "Via")
+    urfs, urf_idx = dimensao(df, "URF")
+    desc = (
+        df.drop_duplicates("Código NCM")
+        .set_index("Código NCM")["Descrição NCM"]
+        .astype(str)
+        .str.strip()
+        .to_dict()
+    )
+    rows = [
+        [
+            int(a),
+            int(m),
+            uf_idx[u],
+            pais_idx[p],
+            ncm_idx[n],
+            via_idx[v],
+            urf_idx[r],
+            round(float(x), 2),
+        ]
+        for a, m, u, p, n, v, r, x in zip(
+            df["Ano"],
+            df["mes"],
+            df["UF do Produto"],
+            df["Países"],
+            df["Código NCM"],
+            df["Via"],
+            df["URF"],
+            df["Valor US$ FOB"],
+            strict=True,
+        )
+    ]
+    return {
+        "rows": rows,
+        "uf": ufs,
+        "pais": paises,
+        "ncm": ncms,
+        "ncmDesc": [desc[n] for n in ncms],
+        "via": vias,
+        "urf": urfs,
+    }
+
+
+def renderizar(df: pd.DataFrame, dados: dict[str, Any]) -> str:
+    """Preenche o modelo HTML com os dados e as cores."""
+    dados_json = json.dumps(dados, ensure_ascii=False, separators=(",", ":")).replace(
+        "</", "<\\/"
+    )
+    anos = df["Ano"]
+    substituicoes = {
+        "__DADOS__": dados_json,
+        "__N__": f"{len(df):,}".replace(",", "."),
+        "__PERIODO__": f"{anos.min()}–{anos.max()}",
+        "__BG3__": BG3,
+        "__BG2__": BG2,
+        "__BG__": BG,
+        "__BORDA__": BORDA,
+        "__TEXTO2__": TEXTO2,
+        "__TEXTO__": TEXTO,
+    }
+    html = HTML_MODELO
+    for chave, valor in substituicoes.items():
+        html = html.replace(chave, valor)
+    return html
+
+
+def main(arquivo: Path) -> None:
+    """Gera a página a partir do Excel do Comex Stat."""
+    df = ler_resultados(arquivo)
+    html = renderizar(df, montar_dados(df))
+    SAIDA.parent.mkdir(parents=True, exist_ok=True)
+    SAIDA.write_text(html, encoding="utf-8")
+    print(f"Gerado: {SAIDA} ({SAIDA.stat().st_size / 1024:.0f} KB)")
+
+
+if __name__ == "__main__":
+    main(Path(sys.argv[1]) if len(sys.argv) > 1 else ARQUIVO_PADRAO)

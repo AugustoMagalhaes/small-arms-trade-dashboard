@@ -1,23 +1,40 @@
-"""Gera docs/index.html com 2 abas (cada aba é uma página independente em iframe).
-Rode antes: script_antigo.py --export, gera_detalhado.py e gera_tabela.py
+"""Gera docs/index.html com as abas (cada aba é uma página independente em iframe).
+
+Rode antes: script_antigo.py --export, gera_detalhado.py, gera_tabela.py e
+gera_comparacao.py. Cada página só é carregada quando a aba é aberta, para que
+o Plotly meça o tamanho certo do gráfico.
 """
 
-import os
+from pathlib import Path
 
-DOCS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "docs")
-ABAS = [
+DOCS: Path = Path(__file__).resolve().parent / "docs"
+ABAS: list[tuple[str, str, str]] = [
     ("antigo", "Comércio exterior (Exp/Imp por NCM)", "comex_antigo.html"),
     ("detalhado", "Exportações detalhadas", "exportacoes_detalhadas.html"),
     ("tabela", "Tabela de dados", "tabela_dados.html"),
+    ("comexreceita", "Comex Stat × Receita Federal", "comex_receita.html"),
 ]
-for _, _, arq in ABAS:
-    assert os.path.exists(os.path.join(DOCS, arq)), f"falta docs/{arq}"
+ABA_PADRAO: str = "antigo"
 
-botoes = "".join(f'<button class="tab" data-k="{k}">{t}</button>' for k, t, _ in ABAS)
-frames = "".join(
-    f'<iframe id="f-{k}" data-src="{a}" title="{t}"></iframe>' for k, t, a in ABAS
-)
-page = f"""<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8">
+
+def conferir_paginas() -> None:
+    """Garante que todas as páginas das abas já foram geradas."""
+    for _, _, arquivo in ABAS:
+        assert (DOCS / arquivo).exists(), f"falta docs/{arquivo}"
+
+
+def gerar_pagina() -> str:
+    """Monta o HTML da página com a barra de abas e um iframe por aba."""
+    botoes = "".join(
+        f'<button class="tab" data-k="{chave}">{titulo}</button>'
+        for chave, titulo, _ in ABAS
+    )
+    frames = "".join(
+        f'<iframe id="f-{chave}" data-src="{arquivo}" title="{titulo}"></iframe>'
+        for chave, titulo, arquivo in ABAS
+    )
+    chaves = ",".join(f'"{chave}"' for chave, _, _ in ABAS)
+    return f"""<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Armas de Fogo — Dashboard</title>
 <style>
@@ -34,7 +51,7 @@ function abrir(k){{
   document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("on",b.dataset.k===k));
   document.querySelectorAll("iframe").forEach(f=>{{
     const on=f.id==="f-"+k; f.classList.toggle("on",on);
-    if(on&&!f.src) f.src=f.dataset.src;   // carrega só ao abrir (Plotly mede o tamanho certo)
+    if(on&&!f.src) f.src=f.dataset.src;
   }});
   history.replaceState(null,"","#"+k);
 }}
@@ -44,7 +61,16 @@ function abrirTabela(f){{
   const go=()=>fr.contentWindow.aplicarFiltros(f);
   if(fr.contentWindow.aplicarFiltros) go(); else fr.addEventListener("load",go,{{once:true}});
 }}
-abrir(["antigo","detalhado","tabela"].includes(location.hash.slice(1))?location.hash.slice(1):"antigo");
+abrir([{chaves}].includes(location.hash.slice(1))?location.hash.slice(1):"{ABA_PADRAO}");
 </script></body></html>"""
-open(os.path.join(DOCS, "index.html"), "w", encoding="utf-8").write(page)
-print("docs/index.html gerado")
+
+
+def main() -> None:
+    """Confere as páginas e grava docs/index.html."""
+    conferir_paginas()
+    (DOCS / "index.html").write_text(gerar_pagina(), encoding="utf-8")
+    print("docs/index.html gerado")
+
+
+if __name__ == "__main__":
+    main()
