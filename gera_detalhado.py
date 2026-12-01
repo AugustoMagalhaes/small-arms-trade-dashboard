@@ -2,7 +2,7 @@
 
 Uso:  python gera_detalhado.py [caminho_do_excel]
 Fonte: Comex Stat, exportações por UF/país/NCM/mês, 1997-2026 (aba "Resultado").
-O mapa usa um GeoJSON dos estados, baixado uma vez e guardado em br_estados.geojson.
+O mapa usa um GeoJSON dos estados, baixado uma vez e guardado em data/br_estados.geojson.
 """
 
 import json
@@ -14,14 +14,15 @@ from typing import Any
 import pandas as pd
 
 AQUI: Path = Path(__file__).resolve().parent
+DADOS: Path = AQUI / "data"
 ARQUIVO_PADRAO: Path = (
-    AQUI / "V_EXPORTACAO_GERAL_1997-01_2026-12_DT20261110_SMALL_ARMS_FILTRADOS.xlsx"
+    DADOS / "V_EXPORTACAO_GERAL_1997-01_2026-12_DT20261110_SMALL_ARMS_FILTRADOS.xlsx"
 )
 GEO_URL: str = (
     "https://raw.githubusercontent.com/codeforgermany/click_that_hood/"
     "main/public/data/brazil-states.geojson"
 )
-GEO_CACHE: Path = AQUI / "br_estados.geojson"
+GEO_CACHE: Path = DADOS / "br_estados.geojson"
 SAIDA: Path = AQUI / "docs" / "exportacoes_detalhadas.html"
 
 ANO_INICIAL: int = 1997

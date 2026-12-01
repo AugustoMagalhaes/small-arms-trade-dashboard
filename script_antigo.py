@@ -1,7 +1,7 @@
 """Gera docs/comex_antigo.html (aba "Comércio exterior (Exp/Imp por NCM)").
 
 Uso:  python script_antigo.py [--export]
-Fonte: dados_small_arms.xlsx (exportações e importações por NCM, uma coluna por ano).
+Fonte: data/dados_small_arms.xlsx (exportações e importações por NCM, uma coluna por ano).
 Sem --export, abre a página gerada no navegador.
 """
 
@@ -15,7 +15,8 @@ from typing import Any
 import pandas as pd
 
 AQUI: Path = Path(__file__).resolve().parent
-ARQUIVO: Path = AQUI / "dados_small_arms.xlsx"
+DADOS: Path = AQUI / "data"
+ARQUIVO: Path = DADOS / "dados_small_arms.xlsx"
 SAIDA: Path = AQUI / "docs" / "comex_antigo.html"
 FLAG_EXPORTAR: str = "--export"
 

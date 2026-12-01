@@ -5,7 +5,7 @@ Compara as exportações do Comex Stat (capítulo 93 inteiro, US$ FOB, convertid
 em R$ pela PTAX média anual) com as exportações da Receita Federal (classe CNAE
 2550 e subclasse 2550-1/02, R$ nominais).
 
-Arquivos esperados na mesma pasta do script:
+Arquivos esperados na pasta data/:
   V_EXPORTACAO_GERAL_1997-01_2026-12_TODOS_NCM.xlsx   Comex Stat, todos os NCMs do cap. 93
   rfb_comercio_exterior_para_comex.xlsx               Receita Federal (Estudos Setoriais)
   ptax_anual.csv                                      PTAX média anual (venda), calculada do CSV do BCB
@@ -19,9 +19,10 @@ from typing import Any, cast
 import pandas as pd
 
 AQUI: Path = Path(__file__).resolve().parent
-COMEX_PADRAO: Path = AQUI / "V_EXPORTACAO_GERAL_1997-01_2026-12_TODOS_NCM.xlsx"
-RFB: Path = AQUI / "rfb_comercio_exterior_para_comex.xlsx"
-PTAX: Path = AQUI / "ptax_anual.csv"
+DADOS: Path = AQUI / "data"
+COMEX_PADRAO: Path = DADOS / "V_EXPORTACAO_GERAL_1997-01_2026-12_TODOS_NCM.xlsx"
+RFB: Path = DADOS / "rfb_comercio_exterior_para_comex.xlsx"
+PTAX: Path = DADOS / "ptax_anual.csv"
 SAIDA: Path = AQUI / "docs" / "comex_receita.html"
 
 ANO_INI: int = 2016

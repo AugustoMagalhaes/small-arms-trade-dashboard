@@ -11,8 +11,9 @@ from typing import Any
 import pandas as pd
 
 AQUI: Path = Path(__file__).resolve().parent
+DADOS: Path = AQUI / "data"
 ARQUIVO_PADRAO: Path = (
-    AQUI / "V_EXPORTACAO_GERAL_1997-01_2026-12_DT20261110_SMALL_ARMS_FILTRADOS.xlsx"
+    DADOS / "V_EXPORTACAO_GERAL_1997-01_2026-12_DT20261110_SMALL_ARMS_FILTRADOS.xlsx"
 )
 SAIDA: Path = AQUI / "docs" / "tabela_dados.html"
 
